@@ -293,7 +293,7 @@ def main() -> int:
     if upstream_is_newer:
         with tempfile.TemporaryDirectory(prefix="tde-tw-upstream-") as temp:
             upstream_tree = Path(temp) / "upstream"
-            run(["git", "clone", "--filter=blob:none", f"https://github.com/{UPSTREAM_REPO}.git", str(upstream_tree)])
+            run(["git", "clone", f"https://github.com/{UPSTREAM_REPO}.git", str(upstream_tree)])
             run(["git", "fetch", "--tags", "--force", "origin"], cwd=upstream_tree)
             base_tag = f"v{current_version}"
             run(["git", "checkout", "--detach", base_tag], cwd=upstream_tree)
@@ -308,8 +308,18 @@ def main() -> int:
                 raise RuntimeError("無法檢查台灣繁體版覆蓋檔案的 Git 差異。")
             merge = run(["git", "merge", "--no-edit", latest_tag], cwd=upstream_tree, check=False)
             if merge.returncode:
+                conflict_check = run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=upstream_tree, check=False)
+                conflict_paths = conflict_check.stdout.strip()
                 run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
-                raise RuntimeError("上游更新與台灣繁體版有程式碼衝突；已停止發布，避免覆蓋現有 TW 修改。請檢查 GitHub Actions 日誌。")
+                if conflict_paths:
+                    raise RuntimeError(
+                        "上游更新與台灣繁體版有程式碼衝突；已停止發布，避免覆蓋現有 TW 修改。\n"
+                        f"衝突檔案：\n{conflict_paths}"
+                    )
+                raise RuntimeError(
+                    "Git 合併上游版本時發生非衝突錯誤："
+                    + (merge.stderr.strip() or merge.stdout.strip() or "未知 Git 錯誤")
+                )
 
             for child in list(root.iterdir()):
                 if child.name in SKIP_ROOT:
