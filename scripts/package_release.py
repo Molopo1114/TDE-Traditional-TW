@@ -1,0 +1,241 @@
+"""Build, stage portable offline data, smoke-test, and zip dist/TDE_Win64_Portable.zip."""
+from __future__ import annotations
+
+from datetime import datetime
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tft_assistant import APP_VERSION, GITHUB_REPO
+from tft_assistant.augment_pillar import augment_icon_directory, fetch_augment_icons
+from tft_assistant.data import DATA, DataStore, get_json
+from tft_assistant.unit_identity import reference_directory, fetch_portraits
+from tft_assistant.updater import PATCH_ASSET_NAME, compute_runtime_fingerprint
+from tft_assistant.visual_attributes import item_directory, fetch_items
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--skip-pyinstaller", action="store_true")
+    parser.add_argument("--write-manifest", action="store_true", help="Update root latest_release.json with version, size, and sha256")
+    parser.add_argument("--pan-url", default=None, help="Optional China netdisk URL to store in latest_release.json")
+    parser.add_argument("--notes", default=None, help="Optional release notes text for latest_release.json")
+    args = parser.parse_args()
+
+    dist_dir = ROOT / "dist"
+    app_dir = dist_dir / "TDE"
+    zip_path = dist_dir / "TDE_Win64_Portable.zip"
+
+    # 1. Run PyInstaller
+    if not args.skip_pyinstaller:
+        print("[1/4] Running PyInstaller (TDE.spec)...")
+        cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(ROOT / "TDE.spec")]
+        res = subprocess.run(cmd, cwd=str(ROOT))
+        if res.returncode != 0:
+            print("PyInstaller failed with exit code:", res.returncode)
+            return res.returncode
+    else:
+        print("[1/4] Skipping PyInstaller (reusing dist/TDE)...")
+
+    # 2. Stage minimal portable data (active pack + active portrait/item icons + docs)
+    print("[2/4] Staging active season pack, offline icons, and docs...")
+    dst_data = app_dir / "data"
+    if dst_data.exists():
+        shutil.rmtree(dst_data)
+    dst_data.mkdir(parents=True, exist_ok=True)
+
+    current_file = DATA / "current.json"
+    if not current_file.is_file():
+        raise FileNotFoundError(f"Missing {current_file}")
+    current = json.loads(current_file.read_text(encoding="utf-8"))
+    shutil.copy2(current_file, dst_data / "current.json")
+
+    rel_pack = Path(current.get("path") or current.get("catalog"))
+    src_pack_dir = (DATA / rel_pack).parent
+    dst_pack_dir = (dst_data / rel_pack).parent
+    shutil.copytree(src_pack_dir, dst_pack_dir)
+
+    catalog = DataStore().load()
+
+    # Re-fetch localized entity labels from Riot Data Dragon zh_TW at release
+    # time. This also repairs older cached catalogs originally fetched from zh_CN.
+    localized_pack = catalog.pack
+    locale_sources = {}
+    for kind, filename in (("champions", "champion"), ("items", "item"),
+                           ("augments", "augments"), ("traits", "trait")):
+        url = f"https://ddragon.leagueoflegends.com/cdn/{catalog.version}/data/zh_TW/tft-{filename}.json"
+        payload = get_json(url)
+        localized = payload.get("data") or {}
+        if not localized:
+            raise RuntimeError(f"Riot zh_TW localization data is empty: {url}")
+        entries = localized_pack["entities"].get(kind, {})
+        translated_count = 0
+        for identifier, entry in entries.items():
+            translated = localized.get(identifier)
+            if translated and translated.get("name"):
+                entry["name"] = translated["name"]
+                if translated.get("desc"):
+                    entry["description"] = translated["desc"]
+                translated_count += 1
+        minimum_coverage = {"champions": 0.80, "items": 0.50, "augments": 0.50, "traits": 0.70}[kind]
+        coverage = translated_count / max(1, len(entries))
+        if coverage < minimum_coverage:
+            raise RuntimeError(f"Riot zh_TW {kind} localization coverage too low: {translated_count}/{len(entries)}")
+        print(f"      zh_TW {kind}: {translated_count}/{len(entries)} localized")
+        locale_sources[kind] = url
+    localized_pack.setdefault("sources", {})["locale"] = locale_sources
+    # Store the localized catalog in the portable data pack, not just in memory.
+    staged_catalog = dst_pack_dir / "catalog.json"
+    staged_catalog.parent.mkdir(parents=True, exist_ok=True)
+    staged_catalog.write_text(json.dumps(localized_pack, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Download all visual resources before staging. The previous packager only
+    # copied caches if they happened to exist, so a clean build shipped no icons.
+    print("      Fetching Taiwan catalog portraits and item/augment icons...")
+    portrait_count = fetch_portraits(catalog)
+    item_count = fetch_items(catalog)
+    augment_count = fetch_augment_icons(catalog)
+    print(f"      Visual assets: champions={portrait_count}/{len(catalog.entities['champions'])}, "
+          f"items={item_count}/{len(catalog.entities['items'])}, "
+          f"augments={augment_count}/{len(catalog.entities.get('augments') or {})}")
+    if portrait_count < min(20, len(catalog.entities["champions"])):
+        raise RuntimeError("Too few champion portraits downloaded; refusing to package a no-image build.")
+    if item_count < min(20, len(catalog.entities["items"])):
+        raise RuntimeError("Too few item icons downloaded; refusing to package a no-image build.")
+    if augment_count < min(50, len(catalog.entities.get("augments") or {})):
+        raise RuntimeError("Too few augment icons downloaded; refusing to package an incomplete build.")
+
+    src_champs = reference_directory(catalog)
+    dst_champs = dst_data / "assets" / "champions" / src_champs.name
+    shutil.copytree(src_champs, dst_champs, dirs_exist_ok=True)
+    src_items = item_directory(catalog)
+    dst_items = dst_data / "assets" / "items" / src_items.name
+    shutil.copytree(src_items, dst_items, dirs_exist_ok=True)
+    src_augs = augment_icon_directory(catalog)
+    dst_augs = dst_data / "assets" / "augments" / src_augs.name
+    shutil.copytree(src_augs, dst_augs, dirs_exist_ok=True)
+
+    for doc_name in ("README.md", "USER_GUIDE.md", "LICENSE"):
+        src_doc = ROOT / doc_name
+        if src_doc.is_file():
+            shutil.copy2(src_doc, app_dir / doc_name)
+
+    # 3. Smoke-test the built portable TDE.exe from an unrelated working directory
+    exe_path = app_dir / "TDE.exe"
+    print(f"[3/4] Smoke-testing {exe_path} ...")
+    smoke = subprocess.run([str(exe_path), "--smoke-test"], cwd=str(dist_dir), capture_output=True, text=True)
+    if smoke.returncode != 0:
+        print("Smoke test FAILED!")
+        print("STDOUT:", smoke.stdout)
+        print("STDERR:", smoke.stderr)
+        return smoke.returncode
+    # Remove any fresh log generated during smoke test so distributed zip is spotless
+    logs_dir = dst_data / "logs"
+    if logs_dir.exists():
+        shutil.rmtree(logs_dir)
+    print("Smoke test PASSED!")
+
+    # 4. Pack dist/TDE -> dist/TDE_Win64_Portable.zip AND lightweight incremental dist/TDE_Patch.zip
+    runtime_hash = compute_runtime_fingerprint(app_dir)
+    print(f"[4/5] Creating full portable zip {zip_path} (runtime_hash={runtime_hash}) ...")
+    if zip_path.exists():
+        zip_path.unlink()
+    file_count = 0
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for path in sorted(app_dir.rglob("*")):
+            if path.is_file():
+                arcname = Path("TDE") / path.relative_to(app_dir)
+                zf.write(path, arcname.as_posix())
+                file_count += 1
+    size_bytes = zip_path.stat().st_size
+    size_mb = size_bytes / (1024 * 1024)
+    digest = _sha256_file(zip_path)
+    print(f"DONE! Packed {file_count} files -> {zip_path} ({size_mb:.2f} MB)")
+    print(f"      Version: v{APP_VERSION}  |  SHA-256: {digest}")
+
+    # 5. Pack lightweight incremental patch (~8 MB: TDE.exe + _internal/tft_assistant/assets + docs)
+    patch_path = dist_dir / PATCH_ASSET_NAME
+    print(f"[5/5] Creating lightweight incremental patch {patch_path} ...")
+    if patch_path.exists():
+        patch_path.unlink()
+    patch_count = 0
+    with zipfile.ZipFile(patch_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for top_name in ("TDE.exe", "README.md", "USER_GUIDE.md", "LICENSE"):
+            fp = app_dir / top_name
+            if fp.is_file():
+                zf.write(fp, (Path("TDE") / top_name).as_posix())
+                patch_count += 1
+        assets_dir = app_dir / "_internal" / "tft_assistant" / "assets"
+        if assets_dir.is_dir():
+            for fp in sorted(assets_dir.rglob("*")):
+                if fp.is_file():
+                    arcname = Path("TDE") / fp.relative_to(app_dir)
+                    zf.write(fp, arcname.as_posix())
+                    patch_count += 1
+    patch_size = patch_path.stat().st_size
+    patch_sha = _sha256_file(patch_path)
+    print(f"DONE! Packed {patch_count} files -> {patch_path} ({patch_size / (1024 * 1024):.2f} MB)")
+    print(f"      Patch SHA-256: {patch_sha}  |  runtime_hash: {runtime_hash}")
+
+    if args.write_manifest:
+        manifest_path = ROOT / "latest_release.json"
+        existing = {}
+        if manifest_path.is_file():
+            try:
+                existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except Exception:
+                existing = {}
+        tag = f"v{APP_VERSION}"
+        pan_url = args.pan_url if args.pan_url is not None else str(existing.get("pan_url") or "")
+        baidu_url = str(existing.get("baidu_url") or "")
+        notes = args.notes if args.notes is not None else str(existing.get("notes") or "")
+        manifest = {
+            "version": APP_VERSION,
+            "tag": tag,
+            "name": f"雲頂決策助手 TDE {tag}",
+            "published_at": datetime.now().strftime("%Y-%m-%d"),
+            "size": size_bytes,
+            "sha256": digest,
+            "release_url": f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}",
+            "pan_url": pan_url,
+            "baidu_url": baidu_url,
+            "download_urls": [
+                f"https://github.com/{GITHUB_REPO}/releases/download/{tag}/TDE_Win64_Portable.zip",
+            ],
+            "patch": {
+                "filename": PATCH_ASSET_NAME,
+                "runtime_hash": runtime_hash,
+                "size": patch_size,
+                "sha256": patch_sha,
+                "download_urls": [
+                    f"https://github.com/{GITHUB_REPO}/releases/download/{tag}/{PATCH_ASSET_NAME}",
+                ],
+            },
+            "notes": notes,
+        }
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"      Manifest updated -> {manifest_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

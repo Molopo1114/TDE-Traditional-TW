@@ -1,0 +1,24 @@
+{
+  "version": "1.3.5",
+  "tag": "v1.3.5",
+  "name": "雲頂決策助手 TDE v1.3.5",
+  "published_at": "2026-12-25",
+  "size": 155243390,
+  "sha256": "66c9f4b48e6e9e381d96b7441df2b14b613d526c58a8d6cde31fb1c0a2de6cce",
+  "release_url": "https://github.com/Molopo1114/TDE-Traditional-TW/releases/tag/v1.3.5",
+  "pan_url": "https://pan.quark.cn/s/8d86a67bdae8",
+  "baidu_url": "https://pan.baidu.com/s/1nqMjLTz_LY3QXIp616a5_g?pwd=NDRS",
+  "download_urls": [
+    "https://github.com/Molopo1114/TDE-Traditional-TW/releases/download/v1.3.5/TDE_Win64_Portable.zip"
+  ],
+  "patch": {
+    "filename": "TDE_Patch.zip",
+    "runtime_hash": "f6e472ed31d59067",
+    "size": 9035081,
+    "sha256": "a92dc4f5124c769daad04f8062f6747b2b1fd89b4248229c7aa82ebbc517dd49",
+    "download_urls": [
+      "https://github.com/Molopo1114/TDE-Traditional-TW/releases/download/v1.3.5/TDE_Patch.zip"
+    ]
+  },
+  "notes": "# 雲頂決策助手 TDE v1.3.5 正式便攜版（鎖陣解鎖與閒置成裝提醒 · 副C可合 · 竊賊手套統計修復）\n\n> - **`v1.3.2` / `v1.3.3` / `v1.3.4` 用戶**：直接點擊頂部金色「發現新版本」，**僅需下載約 9 MB 極速增量補丁**，幾秒即可原地升級完成！\n> - **官方交流群**：QQ 群 `1051977533`（歡迎反饋實戰問題與建議）。\n\n---\n\n## 本次更新內容（v1.3.5）\n\n1. **徹底根治「竊賊手套（偷偷）」與「重鑄器」幽靈裝備累積 Bug**\n   - 同一棋子血條識別到 `竊賊手套` 時，自動過濾同欄另外 2 件每回合隨機臨時裝，不再污染整局裝備統計與 `核心裝備已齊` 判定。\n   - 跨回合裝備穩定器升級為「按單件獨立時間戳追蹤 + 連續 2 個乾淨備戰回合未再見到即自然衰減」（戰鬥特效期仍 100% 穩定保留），重鑄或拆件後的舊裝備不再長期殘留。\n\n2. **鎖定陣容主卡新增「🔒 需解鎖」實時提醒條**\n   - S19 鎖陣中仍未解鎖的弈子（如伊芙琳、阿卡麗等）現在直接將解鎖條件亮在鎖定主卡醒目位置，無需一直開著「固定詳情」彈窗；檢測到對局中成功解鎖後自動隱藏。\n\n3. **鎖定陣容主卡新增「⚡ 備戰閒置成裝」穿戴建議**\n   - 左側裝備欄放著未穿戴成裝（如竊賊手套、選秀拿到的納什之牙等）時，直接提示具體適配穿戴人選（竊賊手套優先提示給 0 裝副坦/戰士），避免成裝在備戰席閒置；自動排除備戰席生效的冠冕/披風/盾牌與消耗品。\n\n4. **「可立刻合」擴展支持副 C / 副坦畢業裝**\n   - 在不佔用主 C 緊缺散件的前提下（或備戰囤滿 4 件以上散件 / 殘血鎖血 / 格溫打撈期間），自動把副 C 可合成的核心裝納入「可立刻合」並標明歸屬弈子（如 `珠光護手(拳套+無用大棒·給伊芙琳)`）。\n"
+}
