@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "tft_assistant/qt_ui/overlay.py"
+      - "tft_assistant/qt_ui/app.py"
+      - "tft_assistant/overlay_model.py"
+      - "tests/test_owned_counts.py"
       - "tests/test_overlay_widget_rebuild.py"
       - "tests/test_version_tags.py"
       - "scripts/package_release.py"
@@ -58,6 +61,10 @@ jobs:
         shell: pwsh
         run: python tests/test_version_tags.py
 
+      - name: Run unified owned-unit count regression tests
+        shell: pwsh
+        run: python tests/test_owned_counts.py
+
       - name: Run Taiwan localization regression test
         shell: pwsh
         run: python tests/test_locale_tw.py
@@ -65,7 +72,7 @@ jobs:
       - name: Build, smoke-test and package v1.3.6 TW Fix
         shell: pwsh
         run: |
-          $notes = "修正遊戲內建議懸浮窗在多次刷新後，舊內容容器未被移除而持續堆疊，造成推薦內容重複及畫面殘影的問題。現在每次刷新都會正確替換舊容器，並加入連續刷新回歸測試。"
+          $notes = "修正開局已購英雄記錄的雙計數來源不同步：兩套商店追蹤結果改為按英雄合併而非相加，避免重複或漏顯。手動補記後備席／棋盤持有數量及賣出時，會同步更新開局計數、整場購買記錄與星級推算，並加入回歸測試。注意：目前畫面掃描尚未可靠識別純後備席英雄身份；未經確認的後備席畫面不會被當成買入或賣出事件。"
           python scripts/package_release.py --write-manifest --notes "$notes"
 
       - name: Commit generated release manifest
@@ -89,9 +96,10 @@ jobs:
           $title = "雲頂決策助手 TDE v1.3.6 TW Fix｜台灣繁體中文版（懸浮窗重影修正）"
           $notes = @"
           ## 修正內容
-          - 修正懸浮窗多次更新推薦後，舊內容容器未移除而持續累積，導致相同提示重複出現及畫面殘影的問題。
-          - 改為原位替換目前顯示的內容容器，並清理上一個容器。
-          - 新增連續六次刷新回歸測試，防止同類問題再次發生。
+          - 統一開局「已購」數量的雙追蹤來源，按英雄取較高的已確認數量，避免重複相加或其中一套追蹤漏顯。
+          - 手動補記後備席／棋盤持有數量及賣出時，同步更新開局計數、整場購買記錄與購買推算星級。
+          - 新增回歸測試，覆蓋雙追蹤合併、後備席／棋盤已確認單位、賣出歸零及星級回退。
+          - 注意：目前自動畫面掃描尚未可靠識別純後備席英雄身份；不會把未確認的畫面變化當作買入或賣出事件。
 
           本版本為 TDE 台灣繁體中文翻譯／在地化版本；原始專案及原創開發成果歸 Nekodake 與原始專案貢獻者所有。
           "@
