@@ -132,7 +132,7 @@ class _BoughtUnitChip(QFrame):
         )
         if on_adjust:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"{name} ×{count}（左鍵 +1 · 右鍵 -1 糾偏賣牌）")
+        self.setToolTip(f"{name} ×{count}（左鍵 +1 補記後備席／棋盤 · 右鍵 -1 賣出）")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(3, 1, 5, 1)
         lay.setSpacing(3)
