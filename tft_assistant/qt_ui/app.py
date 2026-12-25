@@ -1361,6 +1361,25 @@ class QtApp(QMainWindow):
         if isinstance(self.last_board_scan, dict):
             self.last_board_scan["stage1_owned_counts"] = dict(self.stage1_bought_counts)
             self.last_board_scan["match_bought_counts"] = dict(self.match_bought_counts)
+            scan_stars = dict(self.last_board_scan.get("unit_stars") or {})
+            recap_has_confirmed_star = any(
+                isinstance(row, dict) and row.get("id") == uid and row.get("stars_known")
+                and type(row.get("stars")) is int and row.get("stars") >= 1
+                for row in (self.last_board_scan.get("recap_units") or ())
+            )
+            manual_star = (getattr(self, "manual_unit_stars", None) or {}).get(uid)
+            if recap_has_confirmed_star:
+                pass
+            elif type(manual_star) is int and manual_star >= 1:
+                scan_stars[uid] = manual_star
+            elif inferred:
+                scan_stars[uid] = inferred
+            else:
+                scan_stars.pop(uid, None)
+            if scan_stars:
+                self.last_board_scan["unit_stars"] = scan_stars
+            else:
+                self.last_board_scan.pop("unit_stars", None)
             self.last_direction_sig = None
         self.update_overlay()
         cat = self.ranking_catalog or self.catalog
