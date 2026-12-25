@@ -170,7 +170,7 @@ def load_translator(root: Path):
 
 def _is_url_or_absolute_path(value: str) -> bool:
     value = str(value or "").strip()
-    return "://" in value or bool(re.match(r"^(?:[A-Za-z]:[\\/]|\\\\|/|\\.\\.?[\\/])", value))
+    return "://" in value or bool(re.match(r"^(?:[A-Za-z]:[\\/]|\\\\|/|\.\.?[\\/])", value))
 
 
 def localize_python_literals(root: Path, translate) -> int:
