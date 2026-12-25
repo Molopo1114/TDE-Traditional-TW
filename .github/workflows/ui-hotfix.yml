@@ -1,0 +1,101 @@
+name: Build and publish Taiwan Traditional Chinese UI hotfix
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tft_assistant/qt_ui/overlay.py"
+      - "tests/test_overlay_widget_rebuild.py"
+      - "tft_assistant/__init__.py"
+      - ".github/workflows/ui-hotfix.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tde-tw-ui-hotfix
+  cancel-in-progress: false
+
+jobs:
+  test-build-publish:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+      PYTHONPATH: .;tests
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Check out Taiwan Traditional Chinese repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Refresh S19 catalog and offline icons
+        shell: pwsh
+        run: python .github/scripts/prepare_release_data.py
+
+      - name: Run overlay rebuild regression test
+        shell: pwsh
+        run: python tests/test_overlay_widget_rebuild.py
+
+      - name: Run Taiwan localization regression test
+        shell: pwsh
+        run: python tests/test_locale_tw.py
+
+      - name: Build, smoke-test and package v1.3.7
+        shell: pwsh
+        run: |
+          $notes = "修正遊戲內建議懸浮窗在多次刷新後，舊內容容器未被移除而持續堆疊，造成推薦內容重複及畫面殘影的問題。現在每次刷新都會正確替換舊容器，並加入連續刷新回歸測試。"
+          python scripts/package_release.py --write-manifest --notes "$notes"
+
+      - name: Commit generated release manifest
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest_release.json
+          if (-not (git diff --cached --quiet)) {
+            git commit -m "chore(release): prepare Taiwan TDE v1.3.7 manifest"
+            git push origin HEAD:main
+          } else {
+            Write-Host "Release manifest is already current."
+          }
+
+      - name: Publish Taiwan Traditional Chinese v1.3.7
+        shell: pwsh
+        run: |
+          $tag = "v1.3.7"
+          $title = "雲頂決策助手 TDE v1.3.7｜台灣繁體中文版（懸浮窗重影修正）"
+          $notes = @"
+          ## 修正內容
+          - 修正懸浮窗多次更新推薦後，舊內容容器未移除而持續累積，導致相同提示重複出現及畫面殘影的問題。
+          - 改為原位替換目前顯示的內容容器，並清理上一個容器。
+          - 新增連續六次刷新回歸測試，防止同類問題再次發生。
+
+          本版本為 TDE 台灣繁體中文翻譯／在地化版本；原始專案及原創開發成果歸 Nekodake 與原始專案貢獻者所有。
+          "@
+          $assets = @("dist/TDE_Win64_Portable.zip", "dist/TDE_Patch.zip")
+          $releaseJson = gh api "repos/${{ github.repository }}/releases/tags/$tag" 2>$null
+          $exists = ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($releaseJson))
+          if ($exists) {
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+            gh release edit $tag --title $title --notes "$notes"
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
+          } else {
+            gh release create $tag @assets --title $title --notes "$notes" --latest
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+          }
