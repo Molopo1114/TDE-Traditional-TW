@@ -437,16 +437,12 @@ def prepare(root: Path) -> tuple[bool, str]:
                 conflict_paths = [line.strip() for line in conflict_result.stdout.splitlines() if line.strip()]
                 print("Conflicting files: " + ", ".join(conflict_paths), flush=True)
                 for conflict_path in conflict_paths:
-                    for label, left, right in (
-                        ("Taiwan overlay vs base", "HEAD^", "HEAD"),
-                        ("Upstream update vs base", "HEAD^", latest_tag),
-                    ):
-                        diagnostic = subprocess.run(
-                            ["git", "diff", "--no-ext-diff", "--unified=2", left, right, "--", conflict_path],
-                            cwd=str(upstream_tree), text=True, capture_output=True,
-                        )
-                        print(f"--- {label}: {conflict_path} ---", flush=True)
-                        print(diagnostic.stdout[:6000], flush=True)
+                    diagnostic = subprocess.run(
+                        ["git", "diff", "--cc", "--unified=4", "--", conflict_path],
+                        cwd=str(upstream_tree), text=True, capture_output=True,
+                    )
+                    print(f"--- Combined conflict hunks: {conflict_path} ---", flush=True)
+                    print(diagnostic.stdout[:18000], flush=True)
                 run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
                 raise RuntimeError(
                     "原作者更新與台灣版修改有衝突，已停止同步及發布；請人工檢查："
