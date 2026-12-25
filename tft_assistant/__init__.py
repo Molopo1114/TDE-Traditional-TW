@@ -5,7 +5,7 @@ import json
 import re
 import urllib.request
 
-APP_VERSION = "1.3.5"
+APP_VERSION = "1.3.6"
 GITHUB_REPO = "Molopo1114/TDE-Traditional-TW"
 RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 ISSUES_URL = f"https://github.com/{GITHUB_REPO}/issues"
