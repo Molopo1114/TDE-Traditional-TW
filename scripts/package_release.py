@@ -211,7 +211,7 @@ def main() -> int:
         manifest = {
             "version": APP_VERSION,
             "tag": tag,
-            "name": f"雲頂決策助手 TDE {tag}",
+            "name": "雲頂決策助手 TDE v1.3.6 TW Fix" if APP_VERSION == "1.3.6-tw-fix" else f"雲頂決策助手 TDE {tag}",
             "published_at": datetime.now().strftime("%Y-%m-%d"),
             "size": size_bytes,
             "sha256": digest,
