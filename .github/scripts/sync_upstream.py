@@ -171,6 +171,8 @@ def localize_python_literals(root: Path, translate) -> int:
     changed_files = 0
     targets = [root / "app.py"] if (root / "app.py").is_file() else []
     targets.extend((root / "tft_assistant").rglob("*.py"))
+    if (root / "tests").is_dir():
+        targets.extend((root / "tests").rglob("*.py"))
     for path in targets:
         if path.name == "locale_tw.py" or "__pycache__" in path.parts:
             continue
