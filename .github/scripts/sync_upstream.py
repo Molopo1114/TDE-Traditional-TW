@@ -122,28 +122,103 @@ def bootstrap_source(root: Path) -> None:
 
 
 def overlay_taiwan_source(root: Path, upstream_tree: Path) -> None:
-    """Carry only Taiwan-specific localization support into the upstream tree.
-
-    The old implementation copied the entire older Taiwan source tree. Most of
-    those differences were translated literals, so they conflicted with newer
-    upstream logic. Core source is now taken from upstream and localized after
-    its regression tests pass.
-    """
-    support_files = (
-        "tft_assistant/locale_tw.py",
-        "tft_assistant/s2t_char_map.json",
-        "tests/test_locale_tw.py",
-        "LOCALE_TW.md",
-        "FIX_TW_ASSETS_AND_LOCALE.md",
-    )
-    for relative in support_files:
-        source = root / relative
-        if not source.is_file():
+    for child in root.iterdir():
+        if child.name in SKIP_ROOT or child.name in BOOTSTRAP_ZIP_NAMES:
             continue
-        target = upstream_tree / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-        print(f"Preserved Taiwan localization support: {relative}", flush=True)
+        if child.name == "tests":
+            locale_test = child / "test_locale_tw.py"
+            if locale_test.is_file():
+                target_test = upstream_tree / "tests" / locale_test.name
+                target_test.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(locale_test, target_test)
+            continue
+        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json"}:
+            continue
+        if child.name == "tft_assistant":
+            for item in child.iterdir():
+                relative = f"tft_assistant/{item.name}"
+                if relative in SKIP_OVERLAY or item.name == "__pycache__":
+                    continue
+                target = upstream_tree / "tft_assistant" / item.name
+                if item.is_dir():
+                    shutil.copytree(item, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item, target)
+            continue
+        target = upstream_tree / child.name
+        if child.is_dir():
+            shutil.copytree(child, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        else:
+            shutil.copy2(child, target)
+
+
+def delocalize_python_literals(root: Path) -> int:
+    """Reverse only deterministic S2T text changes before merging functional edits.
+
+    This removes translation-only conflicts while leaving actual Taiwan-specific
+    code changes intact for a normal three-way merge against newer upstream code.
+    Ambiguous character mappings are deliberately not reversed.
+    """
+    mapping_path = root / "tft_assistant" / "s2t_char_map.json"
+    if not mapping_path.is_file():
+        raise RuntimeError("缺少繁體中文轉換表，無法安全分離翻譯差異。")
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
+    reverse_candidates: dict[str, set[str]] = {}
+    for simplified, traditional in mapping.items():
+        simplified, traditional = str(simplified), str(traditional)
+        if len(simplified) == 1 and len(traditional) == 1:
+            reverse_candidates.setdefault(traditional, set()).add(simplified)
+    reverse_map = {traditional: next(iter(values)) for traditional, values in reverse_candidates.items() if len(values) == 1}
+    reverse_table = str.maketrans(reverse_map)
+    reverse_phrases = tuple((traditional, simplified) for simplified, traditional in reversed(PHRASE_MAP))
+
+    def reverse_translate(value: str) -> str:
+        value = value.translate(reverse_table)
+        for traditional, simplified in reverse_phrases:
+            value = value.replace(traditional, simplified)
+        return value
+
+    targets = [root / "app.py"] if (root / "app.py").is_file() else []
+    targets.extend((root / "tft_assistant").rglob("*.py"))
+    changed_files = 0
+    for path in targets:
+        if path.name == "locale_tw.py" or "__pycache__" in path.parts:
+            continue
+        original = path.read_bytes()
+        try:
+            source = original.decode("utf-8")
+            tree = ast.parse(source, filename=str(path))
+        except (UnicodeDecodeError, SyntaxError) as exc:
+            raise RuntimeError(f"無法解析 Python 檔案 {path}: {exc}") from exc
+        lines = source.splitlines(keepends=True)
+        starts: list[int] = []
+        cursor = 0
+        for line in lines:
+            starts.append(cursor)
+            cursor += len(line.encode("utf-8"))
+        replacements: list[tuple[int, int, bytes]] = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str) or not node.value:
+                continue
+            if not re.search(r"[\u3400-\u9fff]", node.value):
+                continue
+            start = starts[node.lineno - 1] + node.col_offset
+            end = starts[node.end_lineno - 1] + node.end_col_offset
+            segment = original[start:end].decode("utf-8")
+            if _is_url_or_absolute_path(node.value):
+                continue
+            restored = reverse_translate(segment)
+            if restored != segment:
+                replacements.append((start, end, restored.encode("utf-8")))
+        if replacements:
+            updated = bytearray(original)
+            for start, end, replacement in sorted(replacements, reverse=True):
+                updated[start:end] = replacement
+            path.write_bytes(bytes(updated))
+            changed_files += 1
+    print(f"Reversed deterministic S2T literals in {changed_files} Python files before merge.", flush=True)
+    return changed_files
 
 
 def remove_redundant_shop_scan_refresh(root: Path) -> bool:
@@ -340,6 +415,7 @@ def prepare(root: Path) -> tuple[bool, str]:
             run(["git", "fetch", "--tags", "--force", "origin"], cwd=upstream_tree)
             base_tag = f"v{current_version}"
             run(["git", "checkout", "--detach", base_tag], cwd=upstream_tree)
+            delocalize_python_literals(root)
             overlay_taiwan_source(root, upstream_tree)
             run(["git", "config", "user.name", "TDE TW Sync Bot"], cwd=upstream_tree)
             run(["git", "config", "user.email", "tde-tw-sync@users.noreply.github.com"], cwd=upstream_tree)
