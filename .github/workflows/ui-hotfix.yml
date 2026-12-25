@@ -8,6 +8,7 @@ on:
       - "tests/test_overlay_widget_rebuild.py"
       - "tft_assistant/__init__.py"
       - ".github/workflows/ui-hotfix.yml"
+      - ".github/scripts/prepare_release_data.py"
 
 permissions:
   contents: write
@@ -55,7 +56,7 @@ jobs:
         shell: pwsh
         run: python tests/test_locale_tw.py
 
-      - name: Build, smoke-test and package v1.3.7
+      - name: Build, smoke-test and package v1.3.6 TW Fix
         shell: pwsh
         run: |
           $notes = "修正遊戲內建議懸浮窗在多次刷新後，舊內容容器未被移除而持續堆疊，造成推薦內容重複及畫面殘影的問題。現在每次刷新都會正確替換舊容器，並加入連續刷新回歸測試。"
@@ -68,7 +69,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add latest_release.json
           if (-not (git diff --cached --quiet)) {
-            git commit -m "chore(release): prepare Taiwan TDE v1.3.7 manifest"
+            git commit -m "chore(release): prepare Taiwan TDE v1.3.6 TW Fix manifest"
             git push origin HEAD:main
           } else {
             Write-Host "Release manifest is already current."
@@ -77,8 +78,8 @@ jobs:
       - name: Publish Taiwan Traditional Chinese v1.3.7
         shell: pwsh
         run: |
-          $tag = "v1.3.7"
-          $title = "雲頂決策助手 TDE v1.3.7｜台灣繁體中文版（懸浮窗重影修正）"
+          $tag = "v1.3.6-tw-fix"
+          $title = "雲頂決策助手 TDE v1.3.6 TW Fix｜台灣繁體中文版（懸浮窗重影修正）"
           $notes = @"
           ## 修正內容
           - 修正懸浮窗多次更新推薦後，舊內容容器未移除而持續累積，導致相同提示重複出現及畫面殘影的問題。
