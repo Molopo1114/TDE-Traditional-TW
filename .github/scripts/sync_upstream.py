@@ -383,6 +383,7 @@ def prepare(root: Path) -> tuple[bool, str]:
     (root / ".tw_sync_release.json").write_text(
         json.dumps(upstream_release, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    set_output("needs_upstream_tests", "true" if upstream_is_newer else "false")
     return True, latest_version
 
 
