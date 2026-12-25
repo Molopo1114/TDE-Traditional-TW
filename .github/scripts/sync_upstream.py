@@ -123,7 +123,15 @@ def overlay_taiwan_source(root: Path, upstream_tree: Path) -> None:
     for child in root.iterdir():
         if child.name in SKIP_ROOT or child.name in BOOTSTRAP_ZIP_NAMES:
             continue
-        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json", "tests"}:
+        if child.name == "tests":
+            # Keep Taiwan-only localization regression tests without replacing upstream's newer tests.
+            locale_test = child / "test_locale_tw.py"
+            if locale_test.is_file():
+                target_test = upstream_tree / "tests" / locale_test.name
+                target_test.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(locale_test, target_test)
+            continue
+        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json"}:
             continue
         if child.name == "tft_assistant":
             for item in child.iterdir():
@@ -306,18 +314,13 @@ def main() -> int:
                 run(["git", "commit", "-m", "Apply Taiwan Traditional Chinese localization overlay"], cwd=upstream_tree)
             elif staged.returncode not in (0, 1):
                 raise RuntimeError("無法檢查台灣繁體版覆蓋檔案的 Git 差異。")
-            merge = run(["git", "merge", "--no-edit", latest_tag], cwd=upstream_tree, check=False)
+            # Prefer upstream code only inside overlapping conflict hunks, then reapply TW localization.
+            # Non-conflicting Taiwan-specific files and edits remain in the merge result.
+            merge = run(["git", "merge", "--no-edit", "-X", "theirs", latest_tag], cwd=upstream_tree, check=False)
             if merge.returncode:
-                conflict_check = run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=upstream_tree, check=False)
-                conflict_paths = conflict_check.stdout.strip()
                 run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
-                if conflict_paths:
-                    raise RuntimeError(
-                        "上游更新與台灣繁體版有程式碼衝突；已停止發布，避免覆蓋現有 TW 修改。\n"
-                        f"衝突檔案：\n{conflict_paths}"
-                    )
                 raise RuntimeError(
-                    "Git 合併上游版本時發生非衝突錯誤："
+                    "無法合併原作者最新版本："
                     + (merge.stderr.strip() or merge.stdout.strip() or "未知 Git 錯誤")
                 )
 
