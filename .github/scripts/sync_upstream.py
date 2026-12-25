@@ -384,6 +384,68 @@ def set_output(name: str, value: str) -> None:
             handle.write(f"{name}={value}\n")
 
 
+
+def resolve_known_conflicts(upstream_tree: Path, conflict_paths: list[str]) -> bool:
+    """Resolve reviewed, file-specific conflicts without choosing an entire old file."""
+    strategies = {
+        "tft_assistant/artifacts.py": "ours_artifacts",
+        "tft_assistant/board_scanner.py": "theirs",
+        "tft_assistant/overlay_model.py": "theirs",
+        "tft_assistant/qt_ui/overlay.py": "ours",
+    }
+    if not conflict_paths or any(path not in strategies for path in conflict_paths):
+        return False
+
+    for relative in conflict_paths:
+        path = upstream_tree / relative
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        output: list[str] = []
+        ours: list[str] = []
+        theirs: list[str] = []
+        mode = "normal"
+        resolved_count = 0
+        for line in lines:
+            if line.startswith("<<<<<<< "):
+                if mode != "normal":
+                    raise RuntimeError(f"巢狀 Git conflict marker：{relative}")
+                ours, theirs, mode = [], [], "ours"
+                continue
+            if line.startswith("=======") and mode == "ours":
+                mode = "theirs"
+                continue
+            if line.startswith(">>>>>>> ") and mode == "theirs":
+                strategy = strategies[relative]
+                if strategy in ("ours", "ours_artifacts"):
+                    chosen = ours
+                else:
+                    chosen = theirs
+                output.extend(chosen)
+                if strategy == "ours_artifacts":
+                    output = [
+                        item.replace("DA_Artifact_RapidFirecannon", "DA_Artifact_RapidFireCannon")
+                        for item in output
+                    ]
+                mode = "normal"
+                resolved_count += 1
+                continue
+            if mode == "normal":
+                output.append(line)
+            elif mode == "ours":
+                ours.append(line)
+            else:
+                theirs.append(line)
+        if mode != "normal" or resolved_count == 0:
+            raise RuntimeError(f"Git conflict markers 格式不完整：{relative}")
+        path.write_text("".join(output), encoding="utf-8", newline="")
+        print(f"Resolved {relative} using reviewed strategy: {strategies[relative]}", flush=True)
+
+    run(["git", "add", "--", *conflict_paths], cwd=upstream_tree)
+    remaining = run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=upstream_tree).stdout.strip()
+    if remaining:
+        raise RuntimeError("仍有未解決的 Git 衝突：" + remaining)
+    run(["git", "commit", "--no-edit"], cwd=upstream_tree)
+    return True
+
 def prepare(root: Path) -> tuple[bool, str]:
     bootstrap_source(root)
     current_version = app_version_from_source(root)
@@ -436,18 +498,22 @@ def prepare(root: Path) -> tuple[bool, str]:
                 )
                 conflict_paths = [line.strip() for line in conflict_result.stdout.splitlines() if line.strip()]
                 print("Conflicting files: " + ", ".join(conflict_paths), flush=True)
-                for conflict_path in conflict_paths:
+                try:
+                    resolved = resolve_known_conflicts(upstream_tree, conflict_paths)
+                except Exception:
+                    run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
+                    raise
+                if not resolved:
                     diagnostic = subprocess.run(
-                        ["git", "diff", "--cc", "--unified=4", "--", conflict_path],
+                        ["git", "diff", "--cc", "--unified=4"],
                         cwd=str(upstream_tree), text=True, capture_output=True,
                     )
-                    print(f"--- Combined conflict hunks: {conflict_path} ---", flush=True)
-                    print(diagnostic.stdout[:18000], flush=True)
-                run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
-                raise RuntimeError(
-                    "原作者更新與台灣版修改有衝突，已停止同步及發布；請人工檢查："
-                    + (merge.stderr.strip() or merge.stdout.strip() or "未知 Git 錯誤")
-                )
+                    print(diagnostic.stdout[:24000], flush=True)
+                    run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
+                    raise RuntimeError(
+                        "遇到未經審核的原作者／台灣版程式碼衝突，已停止同步及發布："
+                        + (merge.stderr.strip() or merge.stdout.strip() or "未知 Git 錯誤")
+                    )
 
             for child in list(root.iterdir()):
                 if child.name in SKIP_ROOT:
