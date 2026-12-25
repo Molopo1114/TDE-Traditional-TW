@@ -27,6 +27,7 @@ BOOTSTRAP_ZIP_NAMES = ("TDE_TW_ShopHighlight_Fix.zip", "TDE_TW_ShopHighlight_Fix
 SKIP_ROOT = {".git", ".github", ".venv", "venv", "build", "dist", "__pycache__", ".pytest_cache"}
 SKIP_OVERLAY = {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json", "tft_assistant/__init__.py", "tft_assistant/updater.py", "tests"}
 PHRASE_MAP = (
+    ("音乐制作人", "音樂製作人"), ("音乐", "音樂"), ("制作", "製作"), ("日志", "日誌"),
     ("里面", "裡面"), ("里边", "裡邊"), ("后台", "後台"), ("后面", "後面"),
     ("后续", "後續"), ("头发", "頭髮"), ("发展", "發展"), ("干杯", "乾杯"),
     ("干净", "乾淨"), ("面条", "麵條"),
@@ -167,6 +168,11 @@ def load_translator(root: Path):
     return translate
 
 
+def _is_url_or_absolute_path(value: str) -> bool:
+    value = str(value or "").strip()
+    return "://" in value or bool(re.match(r"^(?:[A-Za-z]:[\\/]|\\\\|/|\\.\\.?[\\/])", value))
+
+
 def localize_python_literals(root: Path, translate) -> int:
     changed_files = 0
     targets = [root / "app.py"] if (root / "app.py").is_file() else []
@@ -197,7 +203,7 @@ def localize_python_literals(root: Path, translate) -> int:
             start = starts[node.lineno - 1] + node.col_offset
             end = starts[node.end_lineno - 1] + node.end_col_offset
             segment = original[start:end].decode("utf-8")
-            if "/" in segment or "\\" in segment or "://" in segment:
+            if _is_url_or_absolute_path(node.value):
                 continue
             localized = translate(segment)
             if localized != segment:
@@ -217,7 +223,7 @@ def localize_json_values(value, translate):
     if isinstance(value, list):
         return [localize_json_values(item, translate) for item in value]
     if isinstance(value, str):
-        if "/" in value or "\\" in value or "://" in value:
+        if _is_url_or_absolute_path(value):
             return value
         return translate(value)
     return value
