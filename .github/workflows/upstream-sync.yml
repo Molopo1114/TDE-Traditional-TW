@@ -40,7 +40,7 @@ jobs:
       - name: Sync latest stable upstream release and localize new text
         id: sync
         shell: pwsh
-        run: python .github/scripts/sync_upstream.py
+        run: python .github/scripts/sync_upstream.py --phase prepare
 
       - name: Install runtime and build dependencies
         if: steps.sync.outputs.has_update == 'true'
@@ -54,11 +54,28 @@ jobs:
         shell: pwsh
         run: python .github/scripts/prepare_release_data.py
 
-      - name: Run upstream regression tests
+      # Run upstream tests against upstream Simplified Chinese source BEFORE
+      # localization changes UI strings and test fixtures to Traditional Chinese.
+      - name: Run upstream regression tests before localization
         if: steps.sync.outputs.has_update == 'true'
         shell: pwsh
         run: |
           python -m unittest tests.test_item_intelligence tests.test_artifacts tests.test_early_and_unlocks tests.test_updater tests.test_match_audit_fixes -v
+
+      - name: Apply Taiwan Traditional Chinese localization
+        if: steps.sync.outputs.has_update == 'true'
+        shell: pwsh
+        run: python .github/scripts/sync_upstream.py --phase localize
+
+      - name: Run Taiwan localization regression tests
+        if: steps.sync.outputs.has_update == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path "tests/test_locale_tw.py") {
+            python -m unittest tests.test_locale_tw -v
+          } else {
+            Write-Host "No dedicated Taiwan localization test file; skipping this optional suite."
+          }
 
       - name: Build, smoke-test and create Taiwan Traditional Chinese update packages
         if: steps.sync.outputs.has_update == 'true'
