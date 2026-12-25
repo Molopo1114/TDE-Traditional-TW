@@ -3,8 +3,8 @@
   "tag": "v1.3.6-tw-fix",
   "name": "雲頂決策助手 TDE v1.3.6 TW Fix",
   "published_at": "2026-12-25",
-  "size": 155244740,
-  "sha256": "32059e9fe858d0ad369dcb3870d543c999b69bd7a9e591cc3295892cce82ecda",
+  "size": 155247885,
+  "sha256": "3cb54890c1897a48d28ab68b61ce03566c0ab2a18f68aca0d60f844963e1888c",
   "release_url": "https://github.com/Molopo1114/TDE-Traditional-TW/releases/tag/v1.3.6-tw-fix",
   "pan_url": "https://pan.quark.cn/s/8d86a67bdae8",
   "baidu_url": "https://pan.baidu.com/s/1nqMjLTz_LY3QXIp616a5_g?pwd=NDRS",
@@ -14,11 +14,11 @@
   "patch": {
     "filename": "TDE_Patch.zip",
     "runtime_hash": "f6e472ed31d59067",
-    "size": 9036366,
-    "sha256": "d1bed49693050da1a3b251134e02068669af29185cb02f111ed6b8263d836350",
+    "size": 9038649,
+    "sha256": "658cd0ef7b1f047df97851d6e65b740ad0e6581a543d872eea734801725c67dc",
     "download_urls": [
       "https://github.com/Molopo1114/TDE-Traditional-TW/releases/download/v1.3.6-tw-fix/TDE_Patch.zip"
     ]
   },
-  "notes": "修正遊戲內建議懸浮窗在多次刷新後，舊內容容器未被移除而持續堆疊，造成推薦內容重複及畫面殘影的問題。現在每次刷新都會正確替換舊容器，並加入連續刷新回歸測試。"
+  "notes": "修正開局已購英雄記錄的雙計數來源不同步：兩套商店追蹤結果改為按英雄合併而非相加，避免重複或漏顯。手動補記後備席／棋盤持有數量及賣出時，會同步更新開局計數、整場購買記錄與星級推算，並加入回歸測試。注意：目前畫面掃描尚未可靠識別純後備席英雄身份；未經確認的後備席畫面不會被當成買入或賣出事件。"
 }
