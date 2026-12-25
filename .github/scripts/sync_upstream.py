@@ -7,6 +7,7 @@ use the source tree committed by the previous successful run. If Git cannot merg
 TW overlay with upstream without conflicts, the job stops before publishing anything.
 """
 
+import argparse
 import ast
 import json
 import os
@@ -318,8 +319,7 @@ def set_output(name: str, value: str) -> None:
             handle.write(f"{name}={value}\n")
 
 
-def main() -> int:
-    root = Path(os.environ.get("GITHUB_WORKSPACE") or Path(__file__).resolve().parents[2]).resolve()
+def prepare(root: Path) -> tuple[bool, str]:
     bootstrap_source(root)
     current_version = app_version_from_source(root)
 
@@ -341,9 +341,7 @@ def main() -> int:
     print(f"Current TW source: {current_version}; latest upstream release: {latest_version}", flush=True)
     if not upstream_is_newer and not release_incomplete:
         print("No upstream release to sync and the TW release is already complete.", flush=True)
-        set_output("has_update", "false")
-        set_output("version", current_version)
-        return 0
+        return False, current_version
 
     if upstream_is_newer:
         with tempfile.TemporaryDirectory(prefix="tde-tw-upstream-") as temp:
@@ -359,15 +357,16 @@ def main() -> int:
             staged = run(["git", "diff", "--cached", "--quiet"], cwd=upstream_tree, check=False)
             if staged.returncode == 1:
                 run(["git", "commit", "-m", "Apply Taiwan Traditional Chinese localization overlay"], cwd=upstream_tree)
-            elif staged.returncode not in (0, 1):
+            elif staged.returncode != 0:
                 raise RuntimeError("無法檢查台灣繁體版覆蓋檔案的 Git 差異。")
-            # Prefer upstream code only inside overlapping conflict hunks, then reapply TW localization.
-            # Non-conflicting Taiwan-specific files and edits remain in the merge result.
-            merge = run(["git", "merge", "--no-edit", "-X", "theirs", latest_tag], cwd=upstream_tree, check=False)
+
+            # Never silently prefer upstream or Taiwan code in overlapping hunks.
+            # A conflict must stop this run so a maintainer can review it.
+            merge = run(["git", "merge", "--no-edit", latest_tag], cwd=upstream_tree, check=False)
             if merge.returncode:
                 run(["git", "merge", "--abort"], cwd=upstream_tree, check=False)
                 raise RuntimeError(
-                    "無法合併原作者最新版本："
+                    "原作者更新與台灣版修改有衝突，已停止同步及發布；請人工檢查："
                     + (merge.stderr.strip() or merge.stdout.strip() or "未知 Git 錯誤")
                 )
 
@@ -381,6 +380,18 @@ def main() -> int:
             copy_tree(upstream_tree, root, exclude={".git", ".github", "dist", ".venv", "build"})
             (root / ".tw_upstream_version").write_text(latest_tag + "\n", encoding="utf-8")
 
+    (root / ".tw_sync_release.json").write_text(
+        json.dumps(upstream_release, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    set_output("needs_upstream_tests", "true" if upstream_is_newer else "false")
+    return True, latest_version
+
+
+def localize(root: Path, latest_version: str) -> str:
+    release_path = root / ".tw_sync_release.json"
+    if not release_path.is_file():
+        raise RuntimeError("找不到同步階段的原作者版本資料，請重新執行同步。")
+    upstream_release = json.loads(release_path.read_text(encoding="utf-8"))
     remove_redundant_shop_scan_refresh(root)
     translate = load_translator(root)
     localized_count = localize_python_literals(root, translate)
@@ -390,9 +401,29 @@ def main() -> int:
     version = app_version_from_source(root)
     if version_tuple(version) != version_tuple(latest_version):
         raise RuntimeError(f"同步後程式版本 {version} 與上游版本 {latest_version} 不一致，取消發布。")
-
+    release_path.unlink(missing_ok=True)
     print(f"Localized Python files: {localized_count}; build target: {version}", flush=True)
-    set_output("has_update", "true")
+    return version
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Synchronize and localize the Taiwan Traditional Chinese TDE fork.")
+    parser.add_argument("--phase", choices=("prepare", "localize"), default="prepare")
+    args = parser.parse_args()
+    root = Path(os.environ.get("GITHUB_WORKSPACE") or Path(__file__).resolve().parents[2]).resolve()
+
+    if args.phase == "prepare":
+        has_update, version = prepare(root)
+        set_output("has_update", "true" if has_update else "false")
+        set_output("version", version)
+        return 0
+
+    release_path = root / ".tw_sync_release.json"
+    if not release_path.is_file():
+        raise RuntimeError("找不到同步階段資料，無法執行繁體中文轉換。")
+    upstream_release = json.loads(release_path.read_text(encoding="utf-8"))
+    latest_version = str(upstream_release.get("tag_name") or "").lstrip("vV")
+    version = localize(root, latest_version)
     set_output("version", version)
     return 0
 
