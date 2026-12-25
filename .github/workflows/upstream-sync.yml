@@ -2,7 +2,7 @@ name: Sync upstream and publish Taiwan Traditional Chinese TDE
 
 on:
   push:
-    branches: [main]
+    branches: [main, automation/safe-upstream-sync]
     paths:
       - ".github/workflows/upstream-sync.yml"
       - ".github/scripts/**"
