@@ -2731,6 +2731,54 @@ def _opener_item_bias(parts, catalog, slams):
     return bias, options.get(bias)
 
 
+def _opener_owned_counts(scan) -> dict[str, int]:
+    """Merge early-match purchase counters and explicitly identified board/bench units.
+
+    The two purchase trackers observe the same shop through different scan paths, so use
+    the maximum per champion rather than adding them (which would double-count purchases).
+    A confirmed current unit is a minimum of one copy; confirmed star levels represent
+    the three/nine copies consumed into that unit. Bench identities are accepted only when
+    another scanner explicitly supplies the bench_units field; unknown slots are ignored.
+    """
+    scan = scan or {}
+    counts: dict[str, int] = {}
+    for source_name in ("stage1_owned_counts", "match_bought_counts"):
+        source = scan.get(source_name) or {}
+        if not isinstance(source, dict):
+            continue
+        for uid, raw_count in source.items():
+            if isinstance(uid, str) and uid and type(raw_count) is int and raw_count > 0:
+                counts[uid] = max(counts.get(uid, 0), min(9, raw_count))
+
+    for field in ("board_units", "bench_units"):
+        entries = scan.get(field) or ()
+        if not isinstance(entries, (list, tuple, set)):
+            continue
+        for entry in entries:
+            if isinstance(entry, str):
+                uid, stars, explicit_count = entry, None, None
+            elif isinstance(entry, dict):
+                uid = entry.get("id")
+                stars = entry.get("stars") if entry.get("stars_known", True) else None
+                explicit_count = entry.get("count")
+            else:
+                continue
+            if not isinstance(uid, str) or not uid:
+                continue
+            minimum = 9 if type(stars) is int and stars >= 3 else 3 if type(stars) is int and stars == 2 else 1
+            if type(explicit_count) is int and explicit_count > 0:
+                minimum = max(minimum, min(9, explicit_count))
+            counts[uid] = max(counts.get(uid, 0), minimum)
+
+    for uid, stars in (scan.get("unit_stars") or {}).items():
+        if not isinstance(uid, str) or not uid or type(stars) is not int:
+            continue
+        minimum = 9 if stars >= 3 else 3 if stars == 2 else 1 if stars == 1 else 0
+        if minimum:
+            counts[uid] = max(counts.get(uid, 0), minimum)
+    return counts
+
+
 def build_stage1_opener_guide(scan, catalog, *, top_comps=None, slams=None, prefs=None) -> dict | None:
     """Suggest early purchases and a 2-1 direction while the player is still flexible."""
     cfg = {**DEFAULT_OVERLAY_PREFS, **(prefs or {})}
@@ -2751,11 +2799,7 @@ def build_stage1_opener_guide(scan, catalog, *, top_comps=None, slams=None, pref
     shop = (scan.get("shop_units") or [])[:5]
     counts = Counter(shop)
     board = {unit["id"] for unit in scan.get("recap_units") or () if unit.get("id")}
-    bought_counts = {
-        uid: int(cnt)
-        for uid, cnt in (scan.get("stage1_owned_counts") or {}).items()
-        if uid and isinstance(cnt, int) and cnt > 0
-    }
+    bought_counts = _opener_owned_counts(scan)
     champions = catalog.entities["champions"]
     held_all_items = {
         base_item_id(x) for x in (
