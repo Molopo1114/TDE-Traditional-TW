@@ -72,9 +72,10 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "tests/test_locale_tw.py") {
-            python -m unittest tests.test_locale_tw -v
+            Write-Host "Running the Taiwan localization self-test."
+            python tests/test_locale_tw.py
           } else {
-            Write-Host "No dedicated Taiwan localization test file; skipping this optional suite."
+            throw "Taiwan localization self-test is missing."
           }
 
       - name: Build, smoke-test and create Taiwan Traditional Chinese update packages
