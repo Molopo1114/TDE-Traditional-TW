@@ -2,6 +2,12 @@ from __future__ import annotations
 
 """Refresh the bundled S19 catalog and offline icons before regression tests and packaging."""
 
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
 from tft_assistant.data import DATA, DataStore
 from tft_assistant.unit_identity import fetch_portraits
 from tft_assistant.visual_attributes import fetch_items
