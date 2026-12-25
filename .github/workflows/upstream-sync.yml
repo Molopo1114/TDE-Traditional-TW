@@ -1,5 +1,6 @@
 name: Sync upstream and publish Taiwan Traditional Chinese TDE
 
+# Updating this sync workflow or its helper scripts triggers an immediate upstream check.
 on:
   push:
     branches: [main]
