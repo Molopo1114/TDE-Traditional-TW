@@ -1330,21 +1330,45 @@ class QtApp(QMainWindow):
                      manual_ignored=sorted(self.manual_ignored_items))
 
     def adjust_stage1_bought(self, uid, delta):
-        """Adjust Stage 1 tracked bench purchase count (+1 on left-click, -1 on right-click)."""
+        """Adjust the shared early-match owned count (+1 to record a held unit, -1 when sold)."""
         if not uid:
             return
+        delta = int(delta)
         cur = int(self.stage1_bought_counts.get(uid, 0))
-        nxt = max(0, min(9, cur + int(delta)))
+        nxt = max(0, min(9, cur + delta))
         if nxt <= 0:
             self.stage1_bought_counts.pop(uid, None)
         else:
             self.stage1_bought_counts[uid] = nxt
+
+        # Keep the full-match counter in sync too; locked-roster and star inference read it.
+        match_cur = int(self.match_bought_counts.get(uid, 0))
+        match_nxt = max(0, min(9, match_cur + delta))
+        if match_nxt <= 0:
+            self.match_bought_counts.pop(uid, None)
+        else:
+            self.match_bought_counts[uid] = match_nxt
+
+        # Recalculate purchase-derived stars after a manual sale/addition.
+        external = int((getattr(self, "external_unit_copies", None) or {}).get(uid, 0) or 0)
+        total = match_nxt + external
+        inferred = 3 if total >= 9 else 2 if total >= 3 else 0
+        if inferred:
+            self.inferred_unit_stars[uid] = inferred
+        else:
+            self.inferred_unit_stars.pop(uid, None)
+
         if isinstance(self.last_board_scan, dict):
             self.last_board_scan["stage1_owned_counts"] = dict(self.stage1_bought_counts)
+            self.last_board_scan["match_bought_counts"] = dict(self.match_bought_counts)
+            self.last_direction_sig = None
         self.update_overlay()
         cat = self.ranking_catalog or self.catalog
         nm = cat.name(uid) if cat else uid
-        self.set_status(f"已調整 1 階段備戰記錄：{nm} ×{nxt}" if nxt > 0 else f"已移除 1 階段備戰記錄：{nm}")
+        self.set_status(
+            f"已同步持有記錄：{nm} ×{nxt}（開局／整場計數已更新）"
+            if nxt > 0 else f"已移除持有記錄：{nm}（開局／整場計數已更新）"
+        )
 
     def dismiss_pending_aug_pick(self):
         self._pending_aug_pick = None
