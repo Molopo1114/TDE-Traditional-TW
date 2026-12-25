@@ -63,6 +63,8 @@ jobs:
 
       - name: Run Taiwan localization regression tests
         if: steps.sync.outputs.has_update == 'true'
+        env:
+          PYTHONPATH: .
         shell: pwsh
         run: |
           if (Test-Path "tests/test_locale_tw.py") {
