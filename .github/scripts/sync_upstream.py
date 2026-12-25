@@ -122,36 +122,28 @@ def bootstrap_source(root: Path) -> None:
 
 
 def overlay_taiwan_source(root: Path, upstream_tree: Path) -> None:
-    for child in root.iterdir():
-        if child.name in SKIP_ROOT or child.name in BOOTSTRAP_ZIP_NAMES:
+    """Carry only Taiwan-specific localization support into the upstream tree.
+
+    The old implementation copied the entire older Taiwan source tree. Most of
+    those differences were translated literals, so they conflicted with newer
+    upstream logic. Core source is now taken from upstream and localized after
+    its regression tests pass.
+    """
+    support_files = (
+        "tft_assistant/locale_tw.py",
+        "tft_assistant/s2t_char_map.json",
+        "tests/test_locale_tw.py",
+        "LOCALE_TW.md",
+        "FIX_TW_ASSETS_AND_LOCALE.md",
+    )
+    for relative in support_files:
+        source = root / relative
+        if not source.is_file():
             continue
-        if child.name == "tests":
-            # Keep Taiwan-only localization regression tests without replacing upstream's newer tests.
-            locale_test = child / "test_locale_tw.py"
-            if locale_test.is_file():
-                target_test = upstream_tree / "tests" / locale_test.name
-                target_test.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(locale_test, target_test)
-            continue
-        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json"}:
-            continue
-        if child.name == "tft_assistant":
-            for item in child.iterdir():
-                relative = f"tft_assistant/{item.name}"
-                if relative in SKIP_OVERLAY or item.name == "__pycache__":
-                    continue
-                target = upstream_tree / "tft_assistant" / item.name
-                if item.is_dir():
-                    shutil.copytree(item, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(item, target)
-            continue
-        target = upstream_tree / child.name
-        if child.is_dir():
-            shutil.copytree(child, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        else:
-            shutil.copy2(child, target)
+        target = upstream_tree / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        print(f"Preserved Taiwan localization support: {relative}", flush=True)
 
 
 def remove_redundant_shop_scan_refresh(root: Path) -> bool:
@@ -217,8 +209,6 @@ def localize_python_literals(root: Path, translate) -> int:
     changed_files = 0
     targets = [root / "app.py"] if (root / "app.py").is_file() else []
     targets.extend((root / "tft_assistant").rglob("*.py"))
-    if (root / "tests").is_dir():
-        targets.extend((root / "tests").rglob("*.py"))
     for path in targets:
         if path.name == "locale_tw.py" or "__pycache__" in path.parts:
             continue
