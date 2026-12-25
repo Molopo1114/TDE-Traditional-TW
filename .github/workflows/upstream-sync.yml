@@ -49,6 +49,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
+      - name: Refresh S19 catalog and offline icons before testing
+        if: steps.sync.outputs.has_update == 'true'
+        shell: pwsh
+        run: python .github/scripts/prepare_release_data.py
+
       - name: Run upstream regression tests
         if: steps.sync.outputs.has_update == 'true'
         shell: pwsh
