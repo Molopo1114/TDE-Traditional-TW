@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: tde-tw-upstream-sync
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   sync-build-publish:
