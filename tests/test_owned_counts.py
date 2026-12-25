@@ -36,7 +36,7 @@ class OwnedUnitCountTests(unittest.TestCase):
             match_bought_counts={"Jax": 2},
             inferred_unit_stars={"Jax": 2},
             external_unit_copies={},
-            last_board_scan={"stage1_owned_counts": {"Jax": 2}, "match_bought_counts": {"Jax": 2}},
+            last_board_scan={"stage1_owned_counts": {"Jax": 2}, "match_bought_counts": {"Jax": 2}, "unit_stars": {"Jax": 2}},
             last_direction_sig=("old",),
             update_overlay=Mock(),
             ranking_catalog=SimpleNamespace(name=lambda uid: uid),
@@ -47,6 +47,7 @@ class OwnedUnitCountTests(unittest.TestCase):
         self.assertEqual(app.stage1_bought_counts, {"Jax": 1})
         self.assertEqual(app.match_bought_counts, {"Jax": 1})
         self.assertNotIn("Jax", app.inferred_unit_stars)
+        self.assertNotIn("Jax", app.last_board_scan.get("unit_stars", {}))
         self.assertEqual(app.last_board_scan["stage1_owned_counts"], {"Jax": 1})
         self.assertEqual(app.last_board_scan["match_bought_counts"], {"Jax": 1})
         self.assertIsNone(app.last_direction_sig)
