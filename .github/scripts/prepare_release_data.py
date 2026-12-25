@@ -55,7 +55,7 @@ def main() -> int:
             )
         else:
             print("Live rankings returned no item statistics; preserving the complete bundled snapshot.", flush=True)
-            catalog = store._publish(base.pack)
+            catalog = base
     except Exception as exc:
         print(f"Live ranking refresh unavailable; keeping bundled catalog ({exc}).", flush=True)
         catalog = base
