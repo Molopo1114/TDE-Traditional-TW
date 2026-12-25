@@ -436,7 +436,19 @@ def resolve_known_conflicts(upstream_tree: Path, conflict_paths: list[str]) -> b
                 theirs.append(line)
         if mode != "normal" or resolved_count == 0:
             raise RuntimeError(f"Git conflict markers 格式不完整：{relative}")
-        path.write_text("".join(output), encoding="utf-8", newline="")
+        resolved_text = "".join(output)
+        if relative == "tft_assistant/board_scanner.py":
+            alias_line = "    name = normalized(raw_no_tail or raw)\\n"
+            alias_hook = (
+                alias_line
+                + "    if name in _TRAIT_OCR_ALIASES:\\n"
+                + "        name = _TRAIT_OCR_ALIASES[name]\\n"
+            )
+            if "if name in _TRAIT_OCR_ALIASES" not in resolved_text:
+                if alias_line not in resolved_text:
+                    raise RuntimeError("上游特性掃描器缺少預期的 trait OCR 正規化位置。")
+                resolved_text = resolved_text.replace(alias_line, alias_hook, 1)
+        path.write_text(resolved_text, encoding="utf-8", newline="")
         print(f"Resolved {relative} using reviewed strategy: {strategies[relative]}", flush=True)
 
     run(["git", "add", "--", *conflict_paths], cwd=upstream_tree)
