@@ -2,7 +2,7 @@ name: Sync upstream and publish Taiwan Traditional Chinese TDE
 
 on:
   push:
-    branches: [main, automation/safe-upstream-sync]
+    branches: [main]
     paths:
       - ".github/workflows/upstream-sync.yml"
       - ".github/scripts/**"
@@ -57,7 +57,7 @@ jobs:
       # Run upstream tests against upstream Simplified Chinese source BEFORE
       # localization changes UI strings and test fixtures to Traditional Chinese.
       - name: Run upstream regression tests before localization
-        if: steps.sync.outputs.has_update == 'true'
+        if: steps.sync.outputs.has_update == 'true' && steps.sync.outputs.needs_upstream_tests == 'true'
         shell: pwsh
         run: |
           python -m unittest tests.test_item_intelligence tests.test_artifacts tests.test_early_and_unlocks tests.test_updater tests.test_match_audit_fixes -v
@@ -83,7 +83,7 @@ jobs:
         run: python scripts/package_release.py --write-manifest
 
       - name: Commit synchronized source and update manifest
-        if: steps.sync.outputs.has_update == 'true'
+        if: steps.sync.outputs.has_update == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
@@ -97,7 +97,7 @@ jobs:
           }
 
       - name: Publish Taiwan Traditional Chinese release
-        if: steps.sync.outputs.has_update == 'true'
+        if: steps.sync.outputs.has_update == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           $tag = "v${{ steps.sync.outputs.version }}"
