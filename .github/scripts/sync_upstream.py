@@ -35,13 +35,24 @@ PHRASE_MAP = (
 )
 
 
-def run(args: list[str], *, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
+def run(
+    args: list[str], *, cwd: Path | None = None, check: bool = True,
+    stream: bool = False, timeout: int = 600,
+) -> subprocess.CompletedProcess:
     print("+", " ".join(args), flush=True)
-    result = subprocess.run(args, cwd=str(cwd) if cwd else None, text=True, capture_output=True)
-    if result.stdout:
-        print(result.stdout, end="", flush=True)
-    if result.stderr:
-        print(result.stderr, end="", flush=True)
+    if stream:
+        result = subprocess.run(
+            args, cwd=str(cwd) if cwd else None, text=True, timeout=timeout,
+        )
+    else:
+        result = subprocess.run(
+            args, cwd=str(cwd) if cwd else None, text=True, capture_output=True,
+            timeout=timeout,
+        )
+        if result.stdout:
+            print(result.stdout, end="", flush=True)
+        if result.stderr:
+            print(result.stderr, end="", flush=True)
     if check and result.returncode:
         raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(args)}")
     return result
@@ -496,12 +507,12 @@ def prepare(root: Path) -> tuple[bool, str]:
                 run(["git", "checkout", "--detach", latest_tag], cwd=upstream_tree)
                 upstream_requirements = upstream_tree / "requirements.txt"
                 if upstream_requirements.is_file():
-                    run(["python", "-m", "pip", "install", "-r", str(upstream_requirements)], cwd=upstream_tree)
+                    run(["python", "-m", "pip", "install", "-r", str(upstream_requirements)], cwd=upstream_tree, stream=True)
                 release_data_script = root / ".github" / "scripts" / "prepare_release_data.py"
                 upstream_data_script = upstream_tree / ".github" / "scripts" / "prepare_release_data.py"
                 upstream_data_script.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(release_data_script, upstream_data_script)
-                run(["python", ".github/scripts/prepare_release_data.py"], cwd=upstream_tree)
+                run(["python", ".github/scripts/prepare_release_data.py"], cwd=upstream_tree, stream=True)
                 test_command = [
                     "python", "-m", "unittest",
                     "tests.test_item_intelligence",
@@ -514,6 +525,7 @@ def prepare(root: Path) -> tuple[bool, str]:
                 test_result = subprocess.run(
                     test_command, cwd=str(upstream_tree), text=True, capture_output=True,
                     env={**os.environ, "PYTHONUTF8": "1", "QT_QPA_PLATFORM": "offscreen"},
+                    timeout=600,
                 )
                 print(test_result.stdout[-12000:], flush=True)
                 if test_result.returncode:
