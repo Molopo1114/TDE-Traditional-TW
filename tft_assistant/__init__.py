@@ -32,7 +32,7 @@ def is_newer_version(latest: str, current: str = APP_VERSION) -> bool:
 
     def suffix(value: str) -> str:
         raw = str(value or "").strip()
-        raw = re.sub(r"^[vV]?\\d+(?:\\.\\d+)*", "", raw)
+        raw = re.sub(r"^[vV]?\d+(?:\.\d+)*", "", raw)
         return raw.strip(" ._+-").lower()
 
     latest_suffix = suffix(latest)
