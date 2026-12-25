@@ -132,12 +132,12 @@ def overlay_taiwan_source(root: Path, upstream_tree: Path) -> None:
                 target_test.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(locale_test, target_test)
             continue
-        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json"}:
+        if child.name in {"README.md", "USER_GUIDE.md", "LICENSE", "latest_release.json", "data", "dist"}:
             continue
         if child.name == "tft_assistant":
             for item in child.iterdir():
                 relative = f"tft_assistant/{item.name}"
-                if relative in SKIP_OVERLAY or item.name == "__pycache__":
+                if relative in SKIP_OVERLAY or item.name in {"__pycache__", "assets"}:
                     continue
                 target = upstream_tree / "tft_assistant" / item.name
                 if item.is_dir():
@@ -488,7 +488,37 @@ def prepare(root: Path) -> tuple[bool, str]:
             run(["git", "clone", f"https://github.com/{UPSTREAM_REPO}.git", str(upstream_tree)])
             run(["git", "fetch", "--tags", "--force", "origin"], cwd=upstream_tree)
             base_tag = f"v{current_version}"
-            run(["git", "checkout", "--detach", base_tag], cwd=upstream_tree)
+
+            # Validate the pristine upstream release before applying Taiwan-only
+            # code changes or Traditional Chinese data. This keeps upstream tests
+            # meaningful while a separate TW smoke/localization suite checks the fork.
+            if upstream_is_newer:
+                run(["git", "checkout", "--detach", latest_tag], cwd=upstream_tree)
+                upstream_requirements = upstream_tree / "requirements.txt"
+                if upstream_requirements.is_file():
+                    run(["python", "-m", "pip", "install", "-r", str(upstream_requirements)], cwd=upstream_tree)
+                test_command = [
+                    "python", "-m", "unittest",
+                    "tests.test_item_intelligence",
+                    "tests.test_artifacts",
+                    "tests.test_early_and_unlocks",
+                    "tests.test_updater",
+                    "tests.test_match_audit_fixes",
+                    "-v",
+                ]
+                test_result = subprocess.run(
+                    test_command, cwd=str(upstream_tree), text=True, capture_output=True,
+                    env={**os.environ, "PYTHONUTF8": "1", "QT_QPA_PLATFORM": "offscreen"},
+                )
+                print(test_result.stdout[-12000:], flush=True)
+                if test_result.returncode:
+                    print(test_result.stderr[-12000:], flush=True)
+                    raise RuntimeError(
+                        f"原作者 {latest_tag} 的乾淨版本回歸測試失敗，停止套用台灣版及發布。"
+                    )
+                run(["git", "checkout", "--detach", base_tag], cwd=upstream_tree)
+                run(["git", "clean", "-fd"], cwd=upstream_tree)
+
             delocalize_python_literals(root)
             overlay_taiwan_source(root, upstream_tree)
             run(["git", "config", "user.name", "TDE TW Sync Bot"], cwd=upstream_tree)
