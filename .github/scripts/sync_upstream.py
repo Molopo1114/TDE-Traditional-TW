@@ -153,6 +153,45 @@ def overlay_taiwan_source(root: Path, upstream_tree: Path) -> None:
             shutil.copy2(child, target)
 
 
+def remove_redundant_shop_scan_refresh(root: Path) -> bool:
+    """Remove an obsolete extra refresh appended to drain_shop_scan.
+
+    The main QtApp.drain() loop already refreshes the overlay after draining the
+    shop queue. This old extra call breaks lightweight QtApp test doubles.
+    """
+    path = root / "tft_assistant" / "qt_ui" / "app.py"
+    if not path.is_file():
+        return False
+    source = path.read_text(encoding="utf-8")
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError as exc:
+        raise RuntimeError(f"無法解析 {path}: {exc}") from exc
+    target = next(
+        (node for node in ast.walk(tree)
+         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "drain_shop_scan"),
+        None,
+    )
+    if target is None or not target.body:
+        return False
+    last = target.body[-1]
+    is_extra_refresh = (
+        isinstance(last, ast.Expr)
+        and isinstance(last.value, ast.Call)
+        and isinstance(last.value.func, ast.Attribute)
+        and isinstance(last.value.func.value, ast.Name)
+        and last.value.func.value.id == "self"
+        and last.value.func.attr == "update_overlay"
+    )
+    if not is_extra_refresh:
+        return False
+    lines = source.splitlines(keepends=True)
+    del lines[last.lineno - 1:last.end_lineno]
+    path.write_text("".join(lines), encoding="utf-8")
+    print("Removed obsolete duplicate update_overlay() at the end of drain_shop_scan().", flush=True)
+    return True
+
+
 def load_translator(root: Path):
     mapping_path = root / "tft_assistant" / "s2t_char_map.json"
     if not mapping_path.is_file():
@@ -342,6 +381,7 @@ def main() -> int:
             copy_tree(upstream_tree, root, exclude={".git", ".github", "dist", ".venv", "build"})
             (root / ".tw_upstream_version").write_text(latest_tag + "\n", encoding="utf-8")
 
+    remove_redundant_shop_scan_refresh(root)
     translate = load_translator(root)
     localized_count = localize_python_literals(root, translate)
     localize_docs_and_json(root, translate)
