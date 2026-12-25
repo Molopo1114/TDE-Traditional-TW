@@ -497,6 +497,11 @@ def prepare(root: Path) -> tuple[bool, str]:
                 upstream_requirements = upstream_tree / "requirements.txt"
                 if upstream_requirements.is_file():
                     run(["python", "-m", "pip", "install", "-r", str(upstream_requirements)], cwd=upstream_tree)
+                release_data_script = root / ".github" / "scripts" / "prepare_release_data.py"
+                upstream_data_script = upstream_tree / ".github" / "scripts" / "prepare_release_data.py"
+                upstream_data_script.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(release_data_script, upstream_data_script)
+                run(["python", ".github/scripts/prepare_release_data.py"], cwd=upstream_tree)
                 test_command = [
                     "python", "-m", "unittest",
                     "tests.test_item_intelligence",
