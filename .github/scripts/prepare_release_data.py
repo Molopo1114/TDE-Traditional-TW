@@ -37,7 +37,7 @@ def main() -> int:
                     "data/current.json references a missing pack and no tracked S19 catalog snapshot is available."
                 )
             fallback_rel = candidates[0].relative_to(DATA).as_posix()
-            current_file.write_text(json.dumps({"path": fallback_rel}, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            current_file.write_text(json.dumps({"path": fallback_rel}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(f"Recovered missing catalog pointer to tracked snapshot: {fallback_rel}", flush=True)
 
     store = DataStore()
