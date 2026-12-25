@@ -6,6 +6,8 @@ on:
     paths:
       - "tft_assistant/qt_ui/overlay.py"
       - "tests/test_overlay_widget_rebuild.py"
+      - "tests/test_version_tags.py"
+      - "scripts/package_release.py"
       - "tft_assistant/__init__.py"
       - ".github/workflows/ui-hotfix.yml"
       - ".github/scripts/prepare_release_data.py"
@@ -15,7 +17,7 @@ permissions:
 
 concurrency:
   group: tde-tw-ui-hotfix
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   test-build-publish:
@@ -51,6 +53,10 @@ jobs:
       - name: Run overlay rebuild regression test
         shell: pwsh
         run: python tests/test_overlay_widget_rebuild.py
+
+      - name: Run TW Fix version ordering regression test
+        shell: pwsh
+        run: python tests/test_version_tags.py
 
       - name: Run Taiwan localization regression test
         shell: pwsh
