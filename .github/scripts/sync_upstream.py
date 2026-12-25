@@ -438,11 +438,11 @@ def resolve_known_conflicts(upstream_tree: Path, conflict_paths: list[str]) -> b
             raise RuntimeError(f"Git conflict markers 格式不完整：{relative}")
         resolved_text = "".join(output)
         if relative == "tft_assistant/board_scanner.py":
-            alias_line = "    name = normalized(raw_no_tail or raw)\\n"
+            alias_line = "    name = normalized(raw_no_tail or raw)\n"
             alias_hook = (
                 alias_line
-                + "    if name in _TRAIT_OCR_ALIASES:\\n"
-                + "        name = _TRAIT_OCR_ALIASES[name]\\n"
+                + "    if name in _TRAIT_OCR_ALIASES:\n"
+                + "        name = _TRAIT_OCR_ALIASES[name]\n"
             )
             if "if name in _TRAIT_OCR_ALIASES" not in resolved_text:
                 if alias_line not in resolved_text:
